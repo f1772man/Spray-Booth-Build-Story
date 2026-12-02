@@ -1,9 +1,11 @@
 import os
 import sys
+import time
 import json
 import base64
 import hashlib
 import urllib.request
+import urllib.error
 from datetime import datetime, timezone, timedelta
 
 KST = timezone(timedelta(hours=9))
@@ -81,7 +83,19 @@ def query_cults(query, max_retries=3):
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
                 return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            err_body = ""
+            try:
+                err_body = e.read().decode("utf-8", errors="ignore")[:300]
+            except Exception:
+                pass
+            print(f"Cults3D API attempt {attempt}/{max_retries} HTTP {e.code} error: {e.reason} | {err_body}")
+            if attempt < max_retries:
+                time.sleep(2 * attempt)
+            else:
+                raise e
         except Exception as e:
+            print(f"Cults3D API attempt {attempt}/{max_retries} failed: {type(e).__name__}: {e}")
             if attempt < max_retries:
                 time.sleep(2 * attempt)
             else:
