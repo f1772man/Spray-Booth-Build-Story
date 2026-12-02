@@ -1,9 +1,8 @@
 name: Cults3D Sales & Comments Monitor
 
 on:
-  schedule:
-    # Runs every 30 minutes at :15 and :45 past the hour
-    - cron: '15,45 * * * *'
+  # Triggered every 30 minutes (:15, :45) via Google Cloud Scheduler (cults-sales-comments-monitor)
+  # GitHub Actions internal cron disabled to prevent delayed/duplicate runs
   workflow_dispatch:
 
 permissions:
