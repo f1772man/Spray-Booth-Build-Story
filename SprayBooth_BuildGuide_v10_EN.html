@@ -718,8 +718,13 @@
     </div>
 
     <div class="alert-box">
-      <strong>🖨️ Bambu Studio Slicer Tip — Printing <code>Mesh sheet</code> (Ø93 × 0.4T) via Exposed Infill:</strong><br>
-      Import the solid disc (<code>Mesh_sheet.stl</code>) into Bambu Studio and set in the <strong>Strength</strong> tab: <code>Wall loops = 1~2</code>, <code>Top shell layers = 0</code>, <code>Bottom shell layers = 0</code>, <code>Sparse infill density = 50%</code>, and <code>Sparse infill pattern = Grid or Rectilinear</code> to produce a clean, uniform fine mesh screen directly in the slicer.
+      <strong>🖨️ Bambu Studio Slicer Tip — Printing <code>Mesh_sheet.stl</code> (Ø93 × 0.4T) via Exposed Infill:</strong><br>
+      Import the solid disc (<code>Mesh_sheet.stl</code>) into Bambu Studio, select it under <strong>Process → Objects</strong> (or <strong>Global</strong> if printing solo), open the <strong>Strength</strong> tab, and configure:<br>
+      • <code>Wall loops</code> = <strong>1~2</strong> <em>(1 for minimal rim, 2 for stronger handling)</em><br>
+      • <code>Top shell layers</code> = <strong>0</strong> / <code>Top shell thickness</code> = <strong>0 mm</strong><br>
+      • <code>Bottom shell layers</code> = <strong>0</strong> / <code>Bottom shell thickness</code> = <strong>0 mm</strong><br>
+      • <code>Sparse infill density</code> = <strong>50%</strong><br>
+      • <code>Sparse infill pattern</code> = <strong>Grid or Rectilinear</strong> <em>(or Honeycomb)</em>
     </div>
 
     <h2><span class="step-num">Detail</span> CJ20 Corner Joint &amp; Set Screw Locking Mechanism</h2>

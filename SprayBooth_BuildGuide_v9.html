@@ -601,8 +601,13 @@
     </div>
 
     <div class="alert-box">
-      <strong>🖨️ Bambu Studio 슬라이싱 팁 — <code>Mesh sheet</code> (Ø93 × 0.4T) 미세 메쉬 출력 설정:</strong><br>
-      원판 솔리드 파일(<code>Mesh_sheet.stl</code>)을 Bambu Studio에 불러온 뒤 <strong>Strength(강도)</strong> 탭에서 <code>Wall loops = 1~2</code>, <code>Top shell layers = 0</code>, <code>Bottom shell layers = 0</code>, <code>Sparse infill density = 50%</code>, <code>Sparse infill pattern = Grid 또는 Rectilinear</code>로 설정하면 별도 메쉬 모델링 없이 균일한 50% 미세 망이 출력됩니다.
+      <strong>🖨️ Bambu Studio 슬라이싱 팁 — <code>Mesh_sheet.stl</code> (Ø93 × 0.4T) 미세 메쉬 출력 설정:</strong><br>
+      원판 솔리드 파일(<code>Mesh_sheet.stl</code>)을 Bambu Studio에 불러온 뒤 <strong>Process → Objects(오브젝트)</strong> 탭에서 해당 파트만 선택(단독 출력 시 Global)하고 <strong>Strength(강도)</strong> 탭에서 아래처럼 설정합니다:<br>
+      • <code>Wall loops (벽 루프)</code> = <strong>1~2</strong> <em>(1: 최소 테두리 / 2: 탈부착 강도 보강)</em><br>
+      • <code>Top shell layers (상단 쉘 레이어)</code> = <strong>0</strong> / <code>Top shell thickness</code> = <strong>0 mm</strong><br>
+      • <code>Bottom shell layers (하단 쉘 레이어)</code> = <strong>0</strong> / <code>Bottom shell thickness</code> = <strong>0 mm</strong><br>
+      • <code>Sparse infill density (희소 인필 밀도)</code> = <strong>50%</strong><br>
+      • <code>Sparse infill pattern (희소 인필 패턴)</code> = <strong>Grid 또는 Rectilinear</strong> <em>(또는 Honeycomb)</em>
     </div>
 
     <h2><span class="step-num">기술 상세</span> CJ20 코너 브래킷 및 무드볼트 체결 메커니즘</h2>
