@@ -50,10 +50,27 @@ def load_state():
             pass
     return {"known_sales": [], "known_comments": [], "last_daily_report_date": "", "last_views": 0, "last_downloads": 0}
 
+TRANSIENT_HTTP_CODES = {403, 429, 500, 502, 503, 504}
+
+def normalize_state(state):
+    normalized = dict(state)
+    normalized["known_sales"] = sorted(set(normalized.get("known_sales", [])))
+    normalized["known_comments"] = sorted(set(normalized.get("known_comments", [])))
+    return normalized
+
 def save_state(state):
     try:
+        normalized = normalize_state(state)
+        new_content = json.dumps(normalized, indent=2, ensure_ascii=False) + "\n"
+        if os.path.exists(STATE_PATH):
+            try:
+                with open(STATE_PATH, "r", encoding="utf-8") as f:
+                    if f.read() == new_content:
+                        return
+            except Exception:
+                pass
         with open(STATE_PATH, "w", encoding="utf-8") as f:
-            json.dump(state, f, indent=2, ensure_ascii=False)
+            f.write(new_content)
     except Exception as e:
         print("Warning: could not save state:", e)
 
@@ -75,8 +92,9 @@ def query_cults(query, max_retries=3):
         data=json.dumps({"query": query}).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
+            "Accept": "application/json",
             "Authorization": f"Basic {auth_b64}",
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            "User-Agent": "EasyDesigns-Cults3D-Monitor/1.0"
         }
     )
     for attempt in range(1, max_retries + 1):
@@ -90,7 +108,7 @@ def query_cults(query, max_retries=3):
             except Exception:
                 pass
             print(f"Cults3D API attempt {attempt}/{max_retries} HTTP {e.code} error: {e.reason} | {err_body}")
-            if attempt < max_retries:
+            if e.code in TRANSIENT_HTTP_CODES and attempt < max_retries:
                 time.sleep(2 * attempt)
             else:
                 raise e
@@ -120,14 +138,7 @@ def send_discord_webhook(webhook_url, payload):
         print("Failed to send webhook:", e)
         return False
 
-def check_sales(force_notify=False):
-    print("Checking for Cults3D sales...")
-    state = load_state()
-    known_sales = set(state.get("known_sales", []))
-
-    query = """
-    {
-      myself {
+SALES_QUERY_FIELDS = """
         salesBatch(limit: 10) {
           total
           results {
@@ -153,21 +164,39 @@ def check_sales(force_notify=False):
             }
           }
         }
-      }
-    }
-    """
-    res = query_cults(query)
-    data = res.get("data", {}).get("myself", {})
-    sales = data.get("salesBatch", {}).get("results", [])
+"""
 
+COMMENTS_QUERY_FIELDS = """
+        commentsBatch(limit: 10) {
+          total
+          results {
+            text
+            publishedAt
+            creator {
+              nick
+              url
+            }
+            commented {
+              __typename
+              ... on Creation {
+                name
+                url
+              }
+            }
+          }
+        }
+"""
+
+def _process_sales(sales, state, force_notify=False):
+    known_sales = set(state.get("known_sales", []))
     new_sales_count = 0
     for s in sales:
         sale_id = s.get("id")
         if force_notify or (sale_id not in known_sales):
-            c = s.get("creation", {})
-            b = s.get("buyer", {})
-            country = s.get("orderCountry", {})
-            income = s.get("income", {})
+            c = s.get("creation") or {}
+            b = s.get("buyer") or {}
+            country = s.get("orderCountry") or {}
+            income = s.get("income") or {}
 
             cents = income.get("cents", 0)
             currency = income.get("currency", "EUR")
@@ -218,51 +247,30 @@ def check_sales(force_notify=False):
             else:
                 print(f"Failed sending alert for {sale_id}")
 
-    state["known_sales"] = list(known_sales)
+    state["known_sales"] = sorted(known_sales)
     save_state(state)
     print(f"Check sales complete. {new_sales_count} new sale(s) processed.")
+    return new_sales_count
 
-def check_comments(force_notify=False):
-    print("Checking for Cults3D comments & customer messages...")
+def check_sales(force_notify=False):
+    print("Checking for Cults3D sales...")
     state = load_state()
-    known_comments = set(state.get("known_comments", []))
-
-    query = """
-    {
-      myself {
-        commentsBatch(limit: 10) {
-          total
-          results {
-            text
-            publishedAt
-            creator {
-              nick
-              url
-            }
-            commented {
-              __typename
-              ... on Creation {
-                name
-                url
-              }
-            }
-          }
-        }
-      }
-    }
-    """
+    query = f"{{\n  myself {{{SALES_QUERY_FIELDS}  }}\n}}"
     res = query_cults(query)
-    data = res.get("data", {}).get("myself", {})
-    comments = data.get("commentsBatch", {}).get("results", [])
+    data = (res.get("data") or {}).get("myself") or {}
+    sales = (data.get("salesBatch") or {}).get("results") or []
+    return _process_sales(sales, state, force_notify=force_notify)
 
+def _process_comments(comments, state, force_notify=False):
+    known_comments = set(state.get("known_comments", []))
     new_comments_count = 0
     target_webhook = WEBHOOK_MESSAGE or WEBHOOK_SALE
 
     for cm in comments:
-        c_creator = cm.get("creator", {})
+        c_creator = cm.get("creator") or {}
         creator_nick = c_creator.get("nick", "User")
         published_at = cm.get("publishedAt", "")
-        text = cm.get("text", "").strip()
+        text = (cm.get("text") or "").strip()
 
         c_hash = hashlib.md5(f"{creator_nick}_{published_at}_{text[:40]}".encode("utf-8")).hexdigest()
 
@@ -271,7 +279,7 @@ def check_comments(force_notify=False):
             continue
 
         if force_notify or (c_hash not in known_comments):
-            commented_obj = cm.get("commented", {})
+            commented_obj = cm.get("commented") or {}
             target_name = commented_obj.get("name", "EasyDesigns Profile / 3D Model")
             target_url = commented_obj.get("url", f"https://cults3d.com/en/users/{USERNAME}/comments")
             reply_url = f"https://cults3d.com/en/users/{USERNAME}/comments"
@@ -312,9 +320,53 @@ def check_comments(force_notify=False):
             else:
                 print("Failed sending comment alert")
 
-    state["known_comments"] = list(known_comments)
+    state["known_comments"] = sorted(known_comments)
     save_state(state)
     print(f"Check comments complete. {new_comments_count} new comment(s) processed.")
+    return new_comments_count
+
+def check_comments(force_notify=False):
+    print("Checking for Cults3D comments & customer messages...")
+    state = load_state()
+    query = f"{{\n  myself {{{COMMENTS_QUERY_FIELDS}  }}\n}}"
+    res = query_cults(query)
+    data = (res.get("data") or {}).get("myself") or {}
+    comments = (data.get("commentsBatch") or {}).get("results") or []
+    return _process_comments(comments, state, force_notify=force_notify)
+
+def run_monitor():
+    """Combined single-query monitor for scheduled GitHub Actions runs with graceful transient-error handling."""
+    print("Running combined Cults3D monitor (sales + comments)...")
+    state = load_state()
+    combined_query = f"{{\n  myself {{{SALES_QUERY_FIELDS}{COMMENTS_QUERY_FIELDS}  }}\n}}"
+    try:
+        res = query_cults(combined_query)
+    except urllib.error.HTTPError as e:
+        if e.code in TRANSIENT_HTTP_CODES:
+            print(f"::warning::Transient Cults3D API HTTP {e.code} ({e.reason}) during monitor cycle. Skipping; next scheduled run will recover automatically.")
+            return
+        raise
+    except (urllib.error.URLError, TimeoutError) as e:
+        print(f"::warning::Transient network error ({type(e).__name__}: {e}) during monitor cycle. Skipping; next scheduled run will recover automatically.")
+        return
+
+    data = (res.get("data") or {}).get("myself") or {}
+    sales = (data.get("salesBatch") or {}).get("results") or []
+    comments = (data.get("commentsBatch") or {}).get("results") or []
+
+    _process_sales(sales, state, force_notify=False)
+    _process_comments(comments, state, force_notify=False)
+
+    try:
+        check_daily_report_if_due()
+    except urllib.error.HTTPError as e:
+        if e.code in TRANSIENT_HTTP_CODES:
+            print(f"::warning::Transient Cults3D API HTTP {e.code} ({e.reason}) during fail-safe daily report check. Will retry next cycle.")
+            return
+        raise
+    except (urllib.error.URLError, TimeoutError) as e:
+        print(f"::warning::Transient network error ({type(e).__name__}: {e}) during fail-safe daily report check. Will retry next cycle.")
+        return
 
 def send_daily_report(force=False):
     today_kst = datetime.now(KST).strftime("%Y-%m-%d")
@@ -457,10 +509,8 @@ if __name__ == "__main__":
     elif mode == "--check-daily-due":
         check_daily_report_if_due()
     elif mode == "--monitor":
-        # Full regular check: sales + comments + daily report if due!
-        check_sales(force_notify=False)
-        check_comments(force_notify=False)
-        check_daily_report_if_due()
+        # Full regular check: single combined sales+comments query + fail-safe daily report
+        run_monitor()
     elif mode == "--all":
         check_sales(force_notify=True)
         check_comments(force_notify=True)
