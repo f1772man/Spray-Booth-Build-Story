@@ -434,32 +434,53 @@ def send_daily_report(force=False):
 
     models_summary = []
     for c in creations:
-        name = c.get("name", "")
-        url = c.get("url", "")
-        v = c.get("viewsCount", 0)
-        d = c.get("downloadsCount", 0)
-        l = c.get("likesCount", 0)
-        price_cents = c.get("price", {}).get("cents", 0)
+        name = (c.get("name") or "Untitled").replace("[", "(").replace("]", ")")
+        url = c.get("url") or "https://cults3d.com"
+        v = c.get("viewsCount") or 0
+        d = c.get("downloadsCount") or 0
+        l = c.get("likesCount") or 0
+        price_obj = c.get("price") or {}
+        price_cents = price_obj.get("cents") or 0
+        
+        short_name = name[:35] + "..." if len(name) > 35 else name
         models_summary.append(
-            f"• **[{name[:42]}...]({url})**\n  └ 👁️ {v}회 | 📥 {d}회 | ❤️ {l}개 | 가격: €{price_cents/100:.2f}"
+            f"• **[{short_name}]({url})**\n  └ 👁️ {v} | 📥 {d} | ❤️ {l} | €{price_cents/100:.2f}"
         )
 
-    models_text = "\n".join(models_summary) if models_summary else "등록된 모델 없음"
+    # 디스코드 임베드 필드(value) 1,024자 제한 초과 방지
+    if not models_summary:
+        models_chunks = ["등록된 모델 없음"]
+    else:
+        models_chunks = []
+        current_chunk = ""
+        for item in models_summary:
+            if len(current_chunk) + len(item) + 1 > 980:
+                models_chunks.append(current_chunk)
+                current_chunk = item
+            else:
+                current_chunk = f"{current_chunk}\n{item}" if current_chunk else item
+        if current_chunk:
+            models_chunks.append(current_chunk)
+
+    fields = [
+        {"name": "👀 총 조회수", "value": f"**{total_views}** 회", "inline": True},
+        {"name": "📥 총 다운로드", "value": f"**{total_downloads}** 회", "inline": True},
+        {"name": "❤️ 누적 좋아요", "value": f"**{total_likes}** 개", "inline": True},
+        {"name": "👥 팔로워", "value": f"**{user.get('followersCount', 0)}** 명", "inline": True},
+        {"name": "🛒 총 판매 건수", "value": f"**{sales_total}** 건", "inline": True},
+        {"name": "💶 총 누적 순익", "value": f"**€{total_income_cents/100:.2f} EUR**", "inline": True},
+        {"name": "💬 누적 댓글/문의", "value": f"**{total_comments}** 건", "inline": True},
+    ]
+
+    for idx, chunk in enumerate(models_chunks):
+        field_title = "🛠️ 등록된 3D 제품별 현황" if idx == 0 else f"🛠️ 등록된 3D 제품별 현황 ({idx + 1})"
+        fields.append({"name": field_title, "value": chunk, "inline": False})
 
     embed = {
         "title": "📊 [DAILY REPORT] EasyDesigns Cults3D 성과 브리핑",
         "description": f"**EasyDesigns** 브랜드의 3D 설계 키트 누적 마켓플레이스 실적 리포트입니다.\n*(집계 시각: {today_str})*",
         "color": 0x3B82F6, # Royal Blue
-        "fields": [
-            {"name": "👀 총 조회수", "value": f"**{total_views}** 회", "inline": True},
-            {"name": "📥 총 다운로드", "value": f"**{total_downloads}** 회", "inline": True},
-            {"name": "❤️ 누적 좋아요", "value": f"**{total_likes}** 개", "inline": True},
-            {"name": "👥 팔로워", "value": f"**{user.get('followersCount', 0)}** 명", "inline": True},
-            {"name": "🛒 총 판매 건수", "value": f"**{sales_total}** 건", "inline": True},
-            {"name": "💶 총 누적 순익", "value": f"**€{total_income_cents/100:.2f} EUR**", "inline": True},
-            {"name": "💬 누적 댓글/문의", "value": f"**{total_comments}** 건", "inline": True},
-            {"name": "🛠️ 등록된 3D 제품별 현황", "value": models_text, "inline": False}
-        ],
+        "fields": fields,
         "footer": {"text": "Cults3D EasyDesigns Analytics • Daily Automated Briefing"}
     }
 
