@@ -134,6 +134,10 @@ def send_discord_webhook(webhook_url, payload):
     try:
         with urllib.request.urlopen(req) as resp:
             return resp.status in (200, 204)
+    except urllib.error.HTTPError as e:
+        error_body = e.read().decode("utf-8", errors="replace")
+        print(f"Failed to send webhook: {e} | Discord Response: {error_body}")
+        return False
     except Exception as e:
         print("Failed to send webhook:", e)
         return False
