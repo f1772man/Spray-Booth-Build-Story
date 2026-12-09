@@ -524,9 +524,11 @@ if __name__ == "__main__":
     elif mode == "--check-comments":
         check_comments(force_notify=False)
     elif mode == "--daily-report":
-        send_daily_report(force=False)
+        if not send_daily_report(force=False):
+            sys.exit(1)
     elif mode == "--force-daily-report":
-        send_daily_report(force=True)
+        if not send_daily_report(force=True):
+            sys.exit(1)
     elif mode == "--check-daily-due":
         check_daily_report_if_due()
     elif mode == "--monitor":

@@ -8,9 +8,16 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: cults-daily-report
+  cancel-in-progress: false
+
 jobs:
   daily-report:
+    name: Daily Report (Attempt 1)
     runs-on: ubuntu-latest
+    outputs:
+      sent: ${{ steps.report.outcome == 'success' }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -21,6 +28,84 @@ jobs:
           python-version: '3.11'
 
       - name: Send Daily Report
+        id: report
+        continue-on-error: true
+        env:
+          CULTS_API_KEY: ${{ secrets.CULTS_API_KEY }}
+          CULTS_USERNAME: ${{ secrets.CULTS_USERNAME }}
+          DISCORD_WEBHOOK_SALE: ${{ secrets.DISCORD_WEBHOOK_SALE }}
+          DISCORD_WEBHOOK_REPORT: ${{ secrets.DISCORD_WEBHOOK_REPORT }}
+          DISCORD_WEBHOOK_MESSAGE: ${{ secrets.DISCORD_WEBHOOK_MESSAGE }}
+        run: |
+          python cults_discord_bot.py --daily-report
+
+      - name: Commit & Push Updated State
+        if: steps.report.outcome == 'success'
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add cults_bot_state.json || true
+          if ! git diff --quiet || ! git diff --staged --quiet; then
+            git commit -m "chore: update daily report sent state"
+            git pull --rebase origin main
+            git push
+          fi
+
+  daily-report-retry-1:
+    name: Daily Report (Retry 1 - Fresh Runner)
+    needs: daily-report
+    if: ${{ !cancelled() && needs.daily-report.outputs.sent != 'true' }}
+    runs-on: ubuntu-latest
+    outputs:
+      sent: ${{ steps.report.outcome == 'success' }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Send Daily Report (Retry 1)
+        id: report
+        continue-on-error: true
+        env:
+          CULTS_API_KEY: ${{ secrets.CULTS_API_KEY }}
+          CULTS_USERNAME: ${{ secrets.CULTS_USERNAME }}
+          DISCORD_WEBHOOK_SALE: ${{ secrets.DISCORD_WEBHOOK_SALE }}
+          DISCORD_WEBHOOK_REPORT: ${{ secrets.DISCORD_WEBHOOK_REPORT }}
+          DISCORD_WEBHOOK_MESSAGE: ${{ secrets.DISCORD_WEBHOOK_MESSAGE }}
+        run: |
+          python cults_discord_bot.py --daily-report
+
+      - name: Commit & Push Updated State
+        if: steps.report.outcome == 'success'
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add cults_bot_state.json || true
+          if ! git diff --quiet || ! git diff --staged --quiet; then
+            git commit -m "chore: update daily report sent state"
+            git pull --rebase origin main
+            git push
+          fi
+
+  daily-report-retry-2:
+    name: Daily Report (Retry 2 - Fresh Runner)
+    needs: [daily-report, daily-report-retry-1]
+    if: ${{ !cancelled() && needs.daily-report.outputs.sent != 'true' && needs.daily-report-retry-1.outputs.sent != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Send Daily Report (Retry 2)
         env:
           CULTS_API_KEY: ${{ secrets.CULTS_API_KEY }}
           CULTS_USERNAME: ${{ secrets.CULTS_USERNAME }}
@@ -35,4 +120,8 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git add cults_bot_state.json || true
-          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: update daily report sent state" && git push) || true
+          if ! git diff --quiet || ! git diff --staged --quiet; then
+            git commit -m "chore: update daily report sent state"
+            git pull --rebase origin main
+            git push
+          fi
